@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>用户管理 · Penny 控制台</title>
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body data-page="users">
+  <div class="admin-layout">
+    <aside class="admin-sidebar">
+      <div class="admin-brand">
+        <span class="brand-mark"><i data-icon="wallet" data-size="18"></i></span>
+        <div><b>Penny</b><small>管理控制台</small></div>
+      </div>
+      <nav class="admin-nav">
+        <a class="nav-item" data-nav="dashboard" href="index.html"><i data-icon="layout-dashboard" data-size="18"></i>数据看板</a>
+        <a class="nav-item" data-nav="categories" href="categories.html"><i data-icon="tags" data-size="18"></i>分类管理</a>
+        <a class="nav-item" data-nav="users" href="users.html"><i data-icon="users" data-size="18"></i>用户管理</a>
+      </nav>
+      <div class="admin-sidebar-foot">
+        <a href="../index.html">← 返回 App 原型</a><br>
+        <span style="margin-top:6px;display:block;">© 2026 Penny</span>
+      </div>
+    </aside>
+    <main class="admin-main">
+      <header class="admin-topbar">
+        <h1 id="pageTitle">用户管理</h1>
+        <div class="tb-right">
+          <div class="search-bar" style="height:36px;width:220px;"><i data-icon="search" data-size="15"></i><input placeholder="全局搜索"/></div>
+          <div class="avatar" style="width:34px;height:34px;font-size:13px;">管</div>
+        </div>
+      </header>
+      <div class="admin-content" id="adminContent"></div>
+    </main>
+  </div>
+
+  <!-- 用户详情抽屉 -->
+  <div class="admin-modal-mask" id="drawerMask" style="display:none;" onclick="closeDrawer()"></div>
+  <div class="drawer" id="userDrawer">
+    <div class="drawer-head">
+      <h3 style="font-size:16px;font-weight:700;">用户详情</h3>
+      <button class="icon-btn" onclick="closeDrawer()"><i data-icon="x" data-size="18"></i></button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </div>
+
+  <script src="../icons.js"></script>
+  <script src="../mock.js"></script>
+  <script src="../api.js"></script>
+  <script src="common.js"></script>
+  <script>
+    const filter = { status: 'all', q: '' };
+
+    function statusTag(s) {
+      const map = { active: ['tag-success', '正常'], inactive: ['tag-muted', '未激活'], banned: ['tag-danger', '封禁'] };
+      const m = map[s] || ['tag-muted', s];
+      return `<span class="tag ${m[0]}">${m[1]}</span>`;
+    }
+
+    async function renderList() {
+      const c = document.getElementById('adminContent');
+      const res = await api.adminGetUsers(filter);
+      const list = res.data.list;
+      const rows = list.map((u) => `
+        <tr>
+          <td><span class="cell-icon"><span class="avatar" style="width:30px;height:30px;font-size:13px;">${u.name[0]}</span>
+            <div><div style="font-weight:600;">${u.name}</div><div class="txt-sub" style="font-size:11px;">${u.id}</div></div>
+          </span></td>
+          <td>${u.phone}</td>
+          <td>${u.registerDate}</td>
+          <td>${u.lastActive}</td>
+          <td>${statusTag(u.status)}</td>
+          <td class="mono">${u.totalTx}</td>
+          <td class="mono">${Admin.fmtMoney0(u.totalAmount)}</td>
+          <td><button class="btn btn-ghost btn-sm" data-view="${u.id}">查看</button></td>
+        </tr>`).join('');
+
+      Admin.setHTML(c, `
+        <div class="toolbar rise">
+          <div class="tb-left">
+            <div class="search-bar" style="height:36px;width:240px;">
+              ${icon('search', 15)}
+              <input id="userSearch" placeholder="搜索姓名 / 手机号 / ID" value="${filter.q}"/>
+            </div>
+            <button class="chip ${filter.status === 'all' ? 'active' : ''}" data-st="all">全部状态</button>
+            <button class="chip ${filter.status === 'active' ? 'active' : ''}" data-st="active">正常</button>
+            <button class="chip ${filter.status === 'inactive' ? 'active' : ''}" data-st="inactive">未激活</button>
+            <button class="chip ${filter.status === 'banned' ? 'active' : ''}" data-st="banned">封禁</button>
+          </div>
+          <span class="txt-sub" style="font-size:12px;">共 ${list.length} 位用户</span>
+        </div>
+        <div class="panel rise" style="padding:0;">
+          <table class="table">
+            <thead><tr><th>用户</th><th>手机号</th><th>注册时间</th><th>最近活跃</th><th>状态</th><th>记账笔数</th><th>累计金额</th><th>操作</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="8" class="txt-sub" style="text-align:center;padding:30px;">未找到匹配用户</td></tr>'}</tbody>
+          </table>
+        </div>
+      `);
+
+      document.getElementById('userSearch').oninput = (e) => {
+        filter.q = e.target.value;
+        clearTimeout(window._us); window._us = setTimeout(renderList, 250);
+      };
+      document.querySelectorAll('[data-st]').forEach((b) => b.onclick = () => { filter.status = b.dataset.st; renderList(); });
+      document.querySelectorAll('[data-view]').forEach((b) => b.onclick = () => openDrawer(b.dataset.view));
+    }
+
+    function openDrawer(id) {
+      const u = DB.adminUsers.find((x) => x.id === id);
+      if (!u) return;
+      const body = document.getElementById('drawerBody');
+      Admin.setHTML(body, `
+        <div style="text-align:center;padding:10px 0 20px;">
+          <div class="avatar" style="width:64px;height:64px;font-size:24px;margin:0 auto;">${u.name[0]}</div>
+          <div style="font-size:18px;font-weight:700;margin-top:10px;">${u.name}</div>
+          <div class="txt-sub" style="font-size:12px;">${u.phone}</div>
+          <div style="margin-top:8px;">${statusTag(u.status)}</div>
+        </div>
+        <div class="info-row"><span class="k">用户 ID</span><span class="v mono">${u.id}</span></div>
+        <div class="info-row"><span class="k">注册时间</span><span class="v">${u.registerDate}</span></div>
+        <div class="info-row"><span class="k">最近活跃</span><span class="v">${u.lastActive}</span></div>
+        <div class="info-row"><span class="k">累计记账</span><span class="v mono">${u.totalTx} 笔</span></div>
+        <div class="info-row"><span class="k">累计金额</span><span class="v mono">${Admin.fmtMoney0(u.totalAmount)}</span></div>
+        <div class="flex gap-2" style="margin-top:20px;">
+          <button class="btn btn-outline btn-sm" style="flex:1;" onclick="toggleUserStatus('${u.id}')">${u.status === 'banned' ? '解封' : '封禁'}</button>
+          <button class="btn btn-primary btn-sm" style="flex:1;" onclick="Admin.toast('已发送提醒')">发送提醒</button>
+        </div>
+      `);
+      document.getElementById('drawerMask').style.display = 'flex';
+      document.getElementById('userDrawer').classList.add('open');
+    }
+    function closeDrawer() {
+      document.getElementById('drawerMask').style.display = 'none';
+      document.getElementById('userDrawer').classList.remove('open');
+    }
+    function toggleUserStatus(id) {
+      const u = DB.adminUsers.find((x) => x.id === id);
+      u.status = u.status === 'banned' ? 'active' : 'banned';
+      Admin.toast(u.status === 'banned' ? '已封禁用户' : '已解封用户');
+      openDrawer(id);
+      renderList();
+    }
+
+    Admin.mountIcons();
+    Admin.setActiveNav();
+    renderList();
+  </script>
+</body>
+</html>

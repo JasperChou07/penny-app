@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>分类管理 · Penny 控制台</title>
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body data-page="categories">
+  <div class="admin-layout">
+    <aside class="admin-sidebar">
+      <div class="admin-brand">
+        <span class="brand-mark"><i data-icon="wallet" data-size="18"></i></span>
+        <div><b>Penny</b><small>管理控制台</small></div>
+      </div>
+      <nav class="admin-nav">
+        <a class="nav-item" data-nav="dashboard" href="index.html"><i data-icon="layout-dashboard" data-size="18"></i>数据看板</a>
+        <a class="nav-item" data-nav="categories" href="categories.html"><i data-icon="tags" data-size="18"></i>分类管理</a>
+        <a class="nav-item" data-nav="users" href="users.html"><i data-icon="users" data-size="18"></i>用户管理</a>
+      </nav>
+      <div class="admin-sidebar-foot">
+        <a href="../index.html">← 返回 App 原型</a><br>
+        <span style="margin-top:6px;display:block;">© 2026 Penny</span>
+      </div>
+    </aside>
+    <main class="admin-main">
+      <header class="admin-topbar">
+        <h1 id="pageTitle">分类管理</h1>
+        <div class="tb-right">
+          <div class="search-bar" style="height:36px;width:220px;"><i data-icon="search" data-size="15"></i><input placeholder="全局搜索"/></div>
+          <div class="avatar" style="width:34px;height:34px;font-size:13px;">管</div>
+        </div>
+      </header>
+      <div class="admin-content" id="adminContent"></div>
+    </main>
+  </div>
+
+  <!-- 新增/编辑分类弹层 -->
+  <div class="admin-modal-mask" id="catModal" onclick="if(event.target.id==='catModal')Admin.closeModal('catModal')">
+    <div class="admin-modal">
+      <h3 id="catModalTitle">新增分类</h3>
+      <div class="field">
+        <label>分类名称</label>
+        <input class="input" id="catName" placeholder="如：餐饮" maxlength="8" />
+      </div>
+      <div class="field">
+        <label>类型</label>
+        <div class="seg" id="catTypeSeg">
+          <button class="active" data-t="expense">支出</button>
+          <button data-t="income">收入</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>图标</label>
+        <div class="cat-grid" id="catIconGrid"></div>
+      </div>
+      <div class="field">
+        <label>主题色</label>
+        <div class="flex gap-2" id="catColorRow" style="flex-wrap:wrap;"></div>
+      </div>
+      <div class="field">
+        <label>状态</label>
+        <label class="flex items-center gap-2" style="cursor:pointer;">
+          <span class="switch on" id="catEnabled"></span> 启用该分类
+        </label>
+      </div>
+      <div class="flex gap-2" style="justify-content:flex-end;margin-top:8px;">
+        <button class="btn btn-outline btn-sm" onclick="Admin.closeModal('catModal')">取消</button>
+        <button class="btn btn-primary btn-sm" id="catSave">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../icons.js"></script>
+  <script src="../mock.js"></script>
+  <script src="../api.js"></script>
+  <script src="common.js"></script>
+  <script>
+    const ICON_OPTIONS = ['coffee','car','shopping-bag','gamepad-2','home','heart-pulse','zap','wallet','trending-up','briefcase','phone','star','piggy-bank','clock','download'];
+    const COLOR_PRESETS = ['#E0584A','#3B82F6','#8B5CF6','#F59E0B','#0F9D7A','#EF4444','#0EA5E9','#6366F1','#EC4899','#14B8A6'];
+    let filterType = 'all';
+    let editing = null; // 待保存的分类草稿
+
+    async function renderList() {
+      const c = document.getElementById('adminContent');
+      const res = await api.adminGetCategories();
+      let list = res.data.list;
+      if (filterType !== 'all') list = list.filter((x) => x.type === filterType);
+
+      const rows = list.map((c2) => `
+        <tr>
+          <td><span class="cell-icon"><span class="mini-ico" style="background:${c2.color}1A;color:${c2.color};">${icon(c2.icon, 14)}</span>${c2.name}</span></td>
+          <td><span class="tag ${c2.type === 'income' ? 'tag-success' : 'tag-danger'}">${c2.type === 'income' ? '收入' : '支出'}</span></td>
+          <td><span class="swatch" style="background:${c2.color};"></span> <span class="txt-sub" style="font-size:11px;">${c2.color}</span></td>
+          <td><span class="switch ${c2.enabled ? 'on' : ''}" data-toggle="${c2.id}"></span></td>
+          <td>
+            <button class="icon-btn" data-edit="${c2.id}" title="编辑">${icon('edit-2', 16)}</button>
+            <button class="icon-btn" data-del="${c2.id}" title="删除" style="color:var(--expense);">${icon('trash-2', 16)}</button>
+          </td>
+        </tr>`).join('');
+
+      Admin.setHTML(c, `
+        <div class="toolbar rise">
+          <div class="tb-left">
+            <button class="chip ${filterType === 'all' ? 'active' : ''}" data-ft="all">全部</button>
+            <button class="chip ${filterType === 'expense' ? 'active' : ''}" data-ft="expense">支出</button>
+            <button class="chip ${filterType === 'income' ? 'active' : ''}" data-ft="income">收入</button>
+            <span class="txt-sub" style="font-size:12px;">共 ${list.length} 个分类</span>
+          </div>
+          <button class="btn btn-primary btn-sm" id="addCatBtn">${icon('plus', 15)} 新增分类</button>
+        </div>
+        <div class="panel rise" style="padding:0;">
+          <table class="table">
+            <thead><tr><th>分类</th><th>类型</th><th>颜色</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="5" class="txt-sub" style="text-align:center;padding:30px;">暂无分类</td></tr>'}</tbody>
+          </table>
+        </div>
+      `);
+
+      // 事件
+      document.querySelectorAll('[data-ft]').forEach((b) => b.onclick = () => { filterType = b.dataset.ft; renderList(); });
+      document.getElementById('addCatBtn').onclick = openModalFor(null);
+      document.querySelectorAll('[data-toggle]').forEach((s) => s.onclick = async () => {
+        const id = s.dataset.toggle;
+        const cat = DB.categories.find((x) => x.id === id);
+        await api.adminSaveCategory({ id, enabled: !cat.enabled });
+        Admin.toast(cat.enabled ? '已停用' : '已启用');
+        renderList();
+      });
+      document.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => openModalFor(b.dataset.edit)());
+      document.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
+        if (!confirm('确定删除该分类？')) return;
+        await api.adminDeleteCategory(b.dataset.del);
+        Admin.toast('已删除');
+        renderList();
+      });
+    }
+
+    function openModalFor(id) {
+      return function () {
+        const cat = id ? DB.categories.find((x) => x.id === id) : null;
+        editing = cat ? { ...cat } : { id: null, name: '', type: 'expense', icon: 'coffee', color: '#E0584A', enabled: true };
+        document.getElementById('catModalTitle').textContent = cat ? '编辑分类' : '新增分类';
+        document.getElementById('catName').value = editing.name;
+        // 类型
+        document.querySelectorAll('#catTypeSeg button').forEach((b) => b.classList.toggle('active', b.dataset.t === editing.type));
+        // 开关
+        const sw = document.getElementById('catEnabled');
+        sw.classList.toggle('on', editing.enabled);
+        sw.onclick = () => { editing.enabled = !editing.enabled; sw.classList.toggle('on', editing.enabled); };
+        // 图标网格
+        const grid = document.getElementById('catIconGrid');
+        Admin.setHTML(grid, ICON_OPTIONS.map((ic) => `
+          <div class="cg ${editing.icon === ic ? 'sel' : ''}" data-ic="${ic}">
+            <div class="ci" style="background:${editing.color}1A;color:${editing.color};">${icon(ic, 22)}</div>
+            <span>${ic}</span>
+          </div>`).join(''));
+        grid.querySelectorAll('[data-ic]').forEach((g) => g.onclick = () => { editing.icon = g.dataset.ic; repaintIconGrid(); });
+        // 颜色
+        const crow = document.getElementById('catColorRow');
+        crow.innerHTML = COLOR_PRESETS.map((col) => `
+          <span class="swatch" data-col="${col}" style="width:24px;height:24px;border-radius:8px;cursor:pointer;outline:${editing.color === col ? '2px solid #1A1D1C' : 'none'};outline-offset:2px;background:${col};"></span>
+        `).join('');
+        crow.querySelectorAll('[data-col]').forEach((s) => s.onclick = () => { editing.color = s.dataset.col; repaintIconGrid(); repaintColors(); });
+
+        document.getElementById('catSave').onclick = saveCat;
+        Admin.openModal('catModal');
+      };
+    }
+    function repaintIconGrid() {
+      const grid = document.getElementById('catIconGrid');
+      grid.querySelectorAll('.cg').forEach((g) => g.classList.toggle('sel', g.dataset.ic === editing.icon));
+      grid.querySelectorAll('.ci').forEach((ci) => { ci.style.background = editing.color + '1A'; ci.style.color = editing.color; });
+    }
+    function repaintColors() {
+      document.querySelectorAll('#catColorRow [data-col]').forEach((s) => {
+        s.style.outline = s.dataset.col === editing.color ? '2px solid #1A1D1C' : 'none';
+      });
+    }
+    async function saveCat() {
+      editing.name = document.getElementById('catName').value.trim();
+      if (!editing.name) { Admin.toast('请输入分类名称', 'error'); return; }
+      await api.adminSaveCategory(editing);
+      Admin.toast('保存成功');
+      Admin.closeModal('catModal');
+      renderList();
+    }
+
+    // 类型切换
+    document.querySelectorAll('#catTypeSeg button').forEach((b) => b.onclick = () => {
+      if (!editing) return;
+      editing.type = b.dataset.t;
+      document.querySelectorAll('#catTypeSeg button').forEach((x) => x.classList.toggle('active', x.dataset.t === editing.type));
+    });
+
+    Admin.mountIcons();
+    Admin.setActiveNav();
+    renderList();
+  </script>
+</body>
+</html>

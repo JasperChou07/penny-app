@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>数据看板 · Penny 控制台</title>
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body data-page="dashboard">
+  <div class="admin-layout">
+    <aside class="admin-sidebar">
+      <div class="admin-brand">
+        <span class="brand-mark"><i data-icon="wallet" data-size="18"></i></span>
+        <div><b>Penny</b><small>管理控制台</small></div>
+      </div>
+      <nav class="admin-nav">
+        <a class="nav-item" data-nav="dashboard" href="index.html"><i data-icon="layout-dashboard" data-size="18"></i>数据看板</a>
+        <a class="nav-item" data-nav="categories" href="categories.html"><i data-icon="tags" data-size="18"></i>分类管理</a>
+        <a class="nav-item" data-nav="users" href="users.html"><i data-icon="users" data-size="18"></i>用户管理</a>
+      </nav>
+      <div class="admin-sidebar-foot">
+        <a href="../index.html">← 返回 App 原型</a><br>
+        <span style="margin-top:6px;display:block;">© 2026 Penny</span>
+      </div>
+    </aside>
+    <main class="admin-main">
+      <header class="admin-topbar">
+        <h1 id="pageTitle">数据看板</h1>
+        <div class="tb-right">
+          <div class="search-bar" style="height:36px;width:220px;"><i data-icon="search" data-size="15"></i><input placeholder="全局搜索"/></div>
+          <div class="avatar" style="width:34px;height:34px;font-size:13px;">管</div>
+        </div>
+      </header>
+      <div class="admin-content" id="adminContent"></div>
+    </main>
+  </div>
+
+  <script src="../icons.js"></script>
+  <script src="../mock.js"></script>
+  <script src="../api.js"></script>
+  <script src="common.js"></script>
+  <script>
+    (async function () {
+      Admin.mountIcons();
+      Admin.setActiveNav();
+      const c = document.getElementById('adminContent');
+      Admin.setHTML(c, '<div class="txt-sub">加载中…</div>');
+      const res = await api.adminGetDashboard();
+      const d = res.data;
+      const balance = d.totalIncome - d.totalExpense;
+
+      const cards = [
+        { lab: '总用户数', val: d.totalUsers.toLocaleString(), ico: 'users', color: '#0F9D7A', delta: '+684 本月新增' },
+        { lab: '活跃用户', val: d.activeUsers.toLocaleString(), ico: 'trending-up', color: '#3B82F6', delta: '近 7 日活跃' },
+        { lab: '累计收入', val: Admin.fmtMoney0(d.totalIncome), ico: 'wallet', color: '#0F9D7A', delta: '全平台' },
+        { lab: '累计结余', val: Admin.fmtMoney0(balance), ico: 'piggy-bank', color: '#8B5CF6', delta: '收入 − 支出' }
+      ];
+
+      const lineSVG = Admin.lineChart({
+        labels: d.trend.map((t) => t.month),
+        lines: [
+          { name: '收入', data: d.trend.map((t) => t.income), color: '#0F9D7A' },
+          { name: '支出', data: d.trend.map((t) => t.expense), color: '#E0584A' }
+        ]
+      }, { w: 640, h: 260 });
+
+      const topRows = d.topCategories.map((c2, i) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td><span class="cell-icon"><span class="mini-ico" style="background:${c2.color}1A;color:${c2.color};">${icon('tags', 14)}</span>${c2.name}</span></td>
+          <td class="mono">${c2.count.toLocaleString()}</td>
+          <td class="mono">${Admin.fmtMoney0(c2.amount)}</td>
+          <td><div class="progress" style="width:100px;display:inline-block;"><i style="width:${Math.round((c2.amount / d.topCategories[0].amount) * 100)}%;background:${c2.color};"></i></div></td>
+        </tr>`).join('');
+
+      const recent = DB.adminUsers.slice(0, 5).map((u) => `
+        <tr>
+          <td><span class="cell-icon"><span class="avatar" style="width:28px;height:28px;font-size:12px;">${u.name[0]}</span>${u.name}</span></td>
+          <td>${u.phone}</td>
+          <td><span class="tag ${u.status === 'active' ? 'tag-success' : u.status === 'banned' ? 'tag-danger' : 'tag-muted'}">${u.status === 'active' ? '正常' : u.status === 'banned' ? '封禁' : '未激活'}</span></td>
+          <td class="mono">${Admin.fmtMoney0(u.totalAmount)}</td>
+        </tr>`).join('');
+
+      Admin.setHTML(c, `
+        <div class="stat-grid rise">
+          ${cards.map((k) => `
+            <div class="stat-card">
+              <div class="sc-lab"><span class="sc-ico" style="background:${k.color}1A;color:${k.color};">${icon(k.ico, 16)}</span>${k.lab}</div>
+              <div class="sc-val">${k.val}</div>
+              <div class="sc-delta txt-sub">${k.delta}</div>
+            </div>`).join('')}
+        </div>
+
+        <div class="cols-2">
+          <div class="panel rise">
+            <div class="panel-head">
+              <h3>收支趋势</h3>
+              <div class="legend">
+                <span><i style="background:#0F9D7A;"></i>收入</span>
+                <span><i style="background:#E0584A;"></i>支出</span>
+              </div>
+            </div>
+            ${lineSVG}
+          </div>
+          <div class="panel rise">
+            <div class="panel-head"><h3>TOP 支出分类</h3><span class="sub">本月</span></div>
+            <table class="table">
+              <thead><tr><th>#</th><th>分类</th><th>笔数</th><th>金额</th><th>占比</th></tr></thead>
+              <tbody>${topRows}</tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel rise">
+          <div class="panel-head"><h3>最近用户</h3><a class="btn btn-ghost btn-sm" href="users.html">查看全部 ${icon('arrow-right', 14)}</a></div>
+          <table class="table">
+            <thead><tr><th>用户</th><th>手机号</th><th>状态</th><th>累计金额</th></tr></thead>
+            <tbody>${recent}</tbody>
+          </table>
+        </div>
+      `);
+    })();
+  </script>
+</body>
+</html>
